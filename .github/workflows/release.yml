@@ -1,0 +1,26 @@
+# Release: Actions -> Release -> Run workflow (version from VERSION). Puts digonto-search-<version>.tar.gz on Releases.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check
+        run: |
+          bash -n install.sh
+          python3 -c "import sys;t=open('settings.yml').read();assert '__SECRET__' in t and 'json' in t"
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(cat VERSION)
+          mkdir -p dist/digonto-search
+          cp install.sh settings.yml README.md LICENSE dist/digonto-search/
+          tar -C dist -czf dist/digonto-search-$V.tar.gz digonto-search
+          (cd dist && sha256sum digonto-search-$V.tar.gz > SHA256SUMS)
+          gh release create "v$V" dist/digonto-search-$V.tar.gz dist/SHA256SUMS --title "Digonto Search $V" \
+            --notes "Private search engine (SearXNG) settings + installer. See README." --target "$GITHUB_SHA"

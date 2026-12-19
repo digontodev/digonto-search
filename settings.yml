@@ -1,0 +1,20 @@
+# Digonto Search - SearXNG settings (https://docs.searxng.org/admin/settings/)
+# install.sh copies this to /opt/searxng/settings.yml and puts a fresh secret_key in.
+use_default_settings: true
+general:
+  instance_name: "Digonto Search"
+  enable_metrics: false
+server:
+  secret_key: "__SECRET__"
+  limiter: false            # private instance: only you (home network / VPN), no rate limit needed
+  public_instance: false
+  image_proxy: true         # pictures come through your server, sites don't see your address
+  method: "GET"
+search:
+  safe_search: 0
+  autocomplete: "duckduckgo"
+  formats: [html, json]     # json: Digonto AI's web_search tool uses it
+ui:
+  default_theme: simple
+  theme_args:
+    simple_style: auto      # follows light / dark mode

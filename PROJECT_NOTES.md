@@ -1,5 +1,8 @@
 # PROJECT NOTES – Digonto Search
 
+## Changes
+- 1.1.0 (22 Dec 2026): installers for macOS (install-mac.sh) and Windows (install.ps1 + install.cmd) via Docker Desktop; install.sh also runs straight from the internet (curl | sudo bash). Release puts the installers and settings.yml as single files on the Releases page.
+
 ## Status
 - **1.0.0 (19 Dec 2026)** – settings + installer, first release. Same settings as the home server script.
 

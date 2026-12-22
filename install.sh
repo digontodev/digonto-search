@@ -1,15 +1,21 @@
 #!/bin/bash
 # =============================================================================
 #  Digonto Search - your own private search engine (SearXNG) on a Debian 13 / Ubuntu server
-#    sudo bash install.sh            install or update
+#    curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install.sh | sudo bash
+#    sudo bash install.sh            install or update (from the unpacked release)
 #    sudo bash install.sh remove     remove (keeps /opt/searxng/settings.yml)
+#  Mac: install-mac.sh · Windows: install.cmd
 #  Listens only on 127.0.0.1:8888. Reach it from other devices through an HTTPS front door
 #  (the Digonto home server serves it on https://SERVER:8443).
 #  The Digonto home server script (digonto-server-setup.sh, step "searx") does the same with these settings.
 # =============================================================================
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run as root: sudo bash install.sh"; exit 1; }
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)
+if [ ! -f "$HERE/settings.yml" ]; then        # run straight from the internet: take the settings from the release
+  HERE=$(mktemp -d); trap 'rm -rf "$HERE"' EXIT
+  curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/settings.yml -o "$HERE/settings.yml"
+fi
 D=/opt/searxng
 if [ "${1:-}" = remove ]; then
   docker rm -f searxng >/dev/null 2>&1 || true

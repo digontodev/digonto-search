@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/digonto-search_<version>_amd64.deb - run as root on Debian 13 (GitHub Actions uses a
+# Builds dist/digonto-search_<version>_<amd64|arm64>.deb (the architecture of the machine it runs on) - run as root on Debian 13 (GitHub Actions uses a
 # debian:trixie container). SearXNG and its Python libraries go into /opt/digonto-search/venv: no Docker.
 #   SEARXNG_REF=<commit or branch>   which SearXNG to package (default: master, the commit is recorded)
 set -euo pipefail
@@ -42,12 +42,13 @@ install -m 755 packaging/digonto-search-switch "$P/usr/bin/"
 install -m 644 packaging/digonto-search.desktop "$P/usr/share/applications/"
 install -m 644 local/digonto-search.svg "$P/usr/share/icons/hicolor/scalable/apps/digonto-search.svg"
 install -m 755 packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$P/DEBIAN/"
+ARCH=$(dpkg --print-architecture)
 PYV=$(python3 -c 'import sys;print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
 PYN=$(python3 -c 'import sys;print(f"{sys.version_info[0]}.{sys.version_info[1]+1}")')
 cat > "$P/DEBIAN/control" <<CTRL
 Package: digonto-search
 Version: $V
-Architecture: amd64
+Architecture: $ARCH
 Maintainer: Digonto <hello@digonto.dev>
 Depends: python3 (>= $PYV), python3 (<< $PYN), systemd, xdg-utils
 Section: web
@@ -61,5 +62,5 @@ Description: Digonto Search - private web search that runs on this PC
  Includes SearXNG $SX (AGPL-3.0-or-later).
 CTRL
 mkdir -p "$SRC/dist"
-dpkg-deb --root-owner-group -Zxz -b "$P" "$SRC/dist/digonto-search_${V}_amd64.deb" >/dev/null
-ls -la "$SRC/dist/digonto-search_${V}_amd64.deb"
+dpkg-deb --root-owner-group -Zxz -b "$P" "$SRC/dist/digonto-search_${V}_${ARCH}.deb" >/dev/null
+ls -la "$SRC/dist/digonto-search_${V}_${ARCH}.deb"

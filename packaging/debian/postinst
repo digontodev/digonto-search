@@ -1,13 +1,8 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-  mkdir -p /etc/digonto-search
-  if [ ! -f /etc/digonto-search/settings.yml ]; then
-    sed "s/__SECRET__/$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')/" \
-        /opt/digonto-search/share/settings-local.yml > /etc/digonto-search/settings.yml
-    chmod 644 /etc/digonto-search/settings.yml
-  fi
   if [ -d /run/systemd/system ]; then
+    /opt/digonto-search/bin/digonto-search-setup
     systemctl daemon-reload || true
     # stop a running one so the new version is used at the next search
     systemctl stop digonto-search.service >/dev/null 2>&1 || true

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Makes /etc/digonto-search/settings.yml with this PC's own secret, if it isn't there yet.
+# Runs as root before each start (digonto-search.service ExecStartPre=+) and at package install on a running PC.
+# (Not while an ISO is built: then every PC would share one secret.)
+set -e
+S=/etc/digonto-search/settings.yml
+[ -f "$S" ] && exit 0
+mkdir -p /etc/digonto-search
+sed "s/__SECRET__/$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')/" /opt/digonto-search/share/settings-local.yml > "$S.new"
+chmod 644 "$S.new"
+mv "$S.new" "$S"

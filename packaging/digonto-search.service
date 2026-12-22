@@ -6,6 +6,8 @@ After=network-online.target
 
 [Service]
 Type=simple
+# this PC's own settings and secret, made at the first start (as root: "+")
+ExecStartPre=+/opt/digonto-search/bin/digonto-search-setup
 ExecStart=/opt/digonto-search/bin/digonto-search-front
 Environment=SEARXNG_SETTINGS_PATH=/etc/digonto-search/settings.yml
 Environment=PYTHONDONTWRITEBYTECODE=1

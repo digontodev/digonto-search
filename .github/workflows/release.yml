@@ -35,7 +35,7 @@ jobs:
           path: dist
       - name: Check
         run: |
-          bash -n install.sh && bash -n install-mac.sh && bash -n packaging/digonto-search-switch
+          bash -n install.sh && bash -n install-mac.sh && bash -n packaging/digonto-search-switch && sh -n packaging/digonto-search-setup && sh -n packaging/debian/postinst
           python3 -m py_compile local/digonto-search-front
           python3 -c "import sys;t=open('settings.yml').read();assert '__SECRET__' in t and 'json' in t"
       - name: Package and publish

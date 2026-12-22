@@ -29,7 +29,7 @@ rm -rf "$OPT/venv/share"
 # check: SearXNG's web app loads with our settings (engine warnings are normal)
 SEARXNG_SETTINGS_PATH=$SRC/packaging/settings-local.yml SEARXNG_SECRET=build-check \
   "$OPT/venv/bin/python3" -c "import searx.webapp; print('SearXNG loads')" 2>/dev/null
-install -m 755 local/digonto-search-front "$OPT/bin/"
+install -m 755 local/digonto-search-front packaging/digonto-search-setup "$OPT/bin/"
 install -m 644 local/digonto-search.svg packaging/settings-local.yml "$OPT/share/"
 echo "Digonto Search $V - SearXNG $SX ($(date -u +%F))" > "$OPT/share/VERSION"
 

@@ -51,3 +51,9 @@ jobs:
           gh release create "v$V" dist/*.deb dist/digonto-search-$V.tar.gz dist/SHA256SUMS dist/install.sh dist/install-mac.sh \
             dist/install.ps1 dist/install.cmd dist/settings.yml --title "Digonto Search $V" --target "$GITHUB_SHA" \
             --notes "Your own private search engine (SearXNG with the Digonto look). DigontoOS / Debian 13: digonto-search_${V}_amd64.deb - runs on this PC only (http://127.0.0.1:8888), no Docker, starts at the first search and stops itself 10 minutes after the last one (sudo apt install ./digonto-search_${V}_amd64.deb). Servers: curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install.sh | sudo bash - Mac / Windows: install-mac.sh / install.cmd with Docker Desktop. See README."
+
+  tidy:
+    needs: release
+    uses: ./.github/workflows/tidy.yml
+    permissions:
+      contents: write

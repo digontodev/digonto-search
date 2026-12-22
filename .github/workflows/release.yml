@@ -1,17 +1,42 @@
-# Release: Actions -> Release -> Run workflow (version from VERSION). Puts digonto-search-<version>.tar.gz on Releases.
+# Release: Actions -> Release -> Run workflow (version from VERSION).
+# Puts on Releases: the DigontoOS / Debian 13 package digonto-search_<version>_amd64.deb (no Docker: SearXNG in its
+# own Python environment, starts at the first search) and the Docker installers for other systems.
 name: Release
 on:
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Tools
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v5
+      - name: Build the package (SearXNG + Digonto front door)
+        run: bash packaging/build-deb.sh
+      - name: Check the package
+        run: |
+          dpkg-deb -I dist/*.deb
+          dpkg-deb -c dist/*.deb | grep -E "digonto-search\.(socket|service)|digonto-search-front|settings-local.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
   release:
+    needs: deb
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: dist
       - name: Check
         run: |
-          bash -n install.sh && bash -n install-mac.sh
+          bash -n install.sh && bash -n install-mac.sh && bash -n packaging/digonto-search-switch
+          python3 -m py_compile local/digonto-search-front
           python3 -c "import sys;t=open('settings.yml').read();assert '__SECRET__' in t and 'json' in t"
       - name: Package and publish
         env:
@@ -22,6 +47,7 @@ jobs:
           cp install.sh install-mac.sh install.ps1 install.cmd settings.yml README.md LICENSE dist/digonto-search/
           cp install.sh install-mac.sh install.ps1 install.cmd settings.yml dist/
           tar -C dist -czf dist/digonto-search-$V.tar.gz digonto-search
-          (cd dist && sha256sum digonto-search-$V.tar.gz > SHA256SUMS)
-          gh release create "v$V" dist/digonto-search-$V.tar.gz dist/SHA256SUMS dist/install.sh dist/install-mac.sh dist/install.ps1 dist/install.cmd dist/settings.yml --title "Digonto Search $V" \
-            --notes "Your own private search engine (SearXNG). Linux: curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install.sh | sudo bash - Mac: curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install-mac.sh | bash - Windows: download install.cmd and double-click it (Mac and Windows use Docker Desktop). See README." --target "$GITHUB_SHA"
+          (cd dist && sha256sum digonto-search-$V.tar.gz *.deb > SHA256SUMS)
+          gh release create "v$V" dist/*.deb dist/digonto-search-$V.tar.gz dist/SHA256SUMS dist/install.sh dist/install-mac.sh \
+            dist/install.ps1 dist/install.cmd dist/settings.yml --title "Digonto Search $V" --target "$GITHUB_SHA" \
+            --notes "Your own private search engine (SearXNG with the Digonto look). DigontoOS / Debian 13: digonto-search_${V}_amd64.deb - runs on this PC only (http://127.0.0.1:8888), no Docker, starts at the first search and stops itself 10 minutes after the last one (sudo apt install ./digonto-search_${V}_amd64.deb). Servers: curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install.sh | sudo bash - Mac / Windows: install-mac.sh / install.cmd with Docker Desktop. See README."

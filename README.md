@@ -12,7 +12,9 @@ Used by:
 ## Install
 | System | How |
 |---|---|
-| Linux (Debian 12+ / Ubuntu 22.04+) | `curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install.sh \| sudo bash` |
+| **DigontoOS** | already installed and on - Settings → Privacy switches it on or off |
+| Debian 13 PC (desktop) | download `digonto-search_<version>_amd64.deb` from [Releases](https://github.com/digontodev/digonto-search/releases/latest), then `sudo apt install ./digonto-search_*_amd64.deb` - no Docker, runs on this PC only, starts at the first search and stops 10 minutes after the last |
+| Linux server (Debian 12+ / Ubuntu 22.04+, Docker) | `curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install.sh \| sudo bash` |
 | macOS (Apple chip or Intel) | `curl -fsSL https://github.com/digontodev/digonto-search/releases/latest/download/install-mac.sh \| bash` |
 | Windows 10/11 | download **install.cmd** from the [Releases page](https://github.com/digontodev/digonto-search/releases/latest) and double-click it |
 
@@ -26,6 +28,9 @@ On the Digonto home server it is already part of `digonto-server-setup.sh` (step
 On a server, keep it private: put an HTTPS front door before it, home network or VPN only.
 
 ## Files
+- `local/digonto-search-front` + `packaging/` – the desktop package: the front door on 127.0.0.1:8888 (systemd
+  socket: starts SearXNG at the first search, gives it the Digonto look, stops it after 10 idle minutes),
+  `digonto-search-switch on|off|status`, `packaging/build-deb.sh` (built on Debian 13 by the Release workflow).
 - `settings.yml` – the Digonto settings (private instance, no rate limit, image proxy, JSON output, light/dark).
 - `install.sh` (Linux), `install-mac.sh` (macOS), `install.ps1` + `install.cmd` (Windows) – install / update / remove.
 

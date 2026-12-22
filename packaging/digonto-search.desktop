@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Digonto Search
+GenericName=Private search
+Comment=Search the web privately - runs on this PC, no tracking, no ads
+Exec=xdg-open http://127.0.0.1:8888
+Icon=digonto-search
+Terminal=false
+Categories=Network;WebBrowser;
+Keywords=search;searxng;private;web;

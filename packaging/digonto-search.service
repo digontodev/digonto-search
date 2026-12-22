@@ -1,0 +1,31 @@
+[Unit]
+Description=Digonto Search (SearXNG on this PC, stops itself 10 minutes after the last search)
+Documentation=https://github.com/digontodev/digonto-search
+Requires=digonto-search.socket
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/digonto-search/bin/digonto-search-front
+Environment=SEARXNG_SETTINGS_PATH=/etc/digonto-search/settings.yml
+Environment=PYTHONDONTWRITEBYTECODE=1
+DynamicUser=yes
+CacheDirectory=digonto-search
+Environment=XDG_CACHE_HOME=/var/cache/digonto-search
+# light on the PC: lower priority and a memory limit
+Nice=5
+MemoryHigh=300M
+MemoryMax=450M
+# only reads its program and settings, talks only to the internet search sites
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native

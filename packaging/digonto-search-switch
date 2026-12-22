@@ -1,0 +1,13 @@
+#!/bin/sh
+# digonto-search-switch on|off|status   (Settings -> Privacy uses this; on/off need administrator rights)
+case "$1" in
+  on)  rm -f /etc/digonto-search/off
+       systemctl enable --now digonto-search.socket ;;
+  off) mkdir -p /etc/digonto-search && touch /etc/digonto-search/off
+       systemctl disable --now digonto-search.socket; systemctl stop digonto-search.service ;;
+  status)
+       if systemctl -q is-active digonto-search.socket; then
+         if systemctl -q is-active digonto-search.service; then echo "on, running"; else echo "on, sleeping"; fi
+       else echo off; fi ;;
+  *) echo "usage: digonto-search-switch on|off|status"; exit 2 ;;
+esac

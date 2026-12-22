@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Digonto Search on a DigontoOS PC (or any Debian 13 PC): the front door on http://127.0.0.1:8888.
+
+- systemd opens the port (digonto-search.socket) and starts this program at the FIRST search, so Digonto Search
+  uses no memory while nobody searches;
+- this program starts SearXNG (127.0.0.1:8889, from /opt/digonto-search/venv) and passes every request on,
+  giving the pages the Digonto look (logo, colours, footer) - SearXNG itself stays untouched;
+- 10 minutes after the last search both stop; the next search starts them again (about 2 seconds).
+Only this PC can reach it (127.0.0.1). Settings: /etc/digonto-search/settings.yml
+"""
+import http.client
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)                       # /opt/digonto-search
+VENV_PY = os.path.join(ROOT, "venv", "bin", "python3")
+SETTINGS = os.environ.get("SEARXNG_SETTINGS_PATH", "/etc/digonto-search/settings.yml")
+BACK = ("127.0.0.1", int(os.environ.get("DIGONTO_SEARCH_BACKEND_PORT", "8889")))
+IDLE = int(os.environ.get("DIGONTO_SEARCH_IDLE", "600"))
+HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization",
+       "proxy-authenticate", "host"}
+
+_lock = threading.Lock()
+_backend = None
+_last = time.monotonic()
+_busy = 0
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+# ------------------------------------------------------------------------------------------ the look --
+def _read(name):
+    for d in (os.path.join(ROOT, "share"), HERE):
+        try:
+            return open(os.path.join(d, name), encoding="utf-8").read()
+        except OSError:
+            pass
+    return ""
+
+
+MARK = re.sub(r"<\?xml[^>]*>", "", _read("digonto-search.svg")).strip()
+
+
+def wordmark():
+    inner = re.sub(r"^<svg[^>]*>|</svg>\s*$", "", MARK, flags=re.S)
+    vb = re.search(r'viewBox="([^"]+)"', MARK)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 220">'
+            '<defs><linearGradient id="dgw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7B2A74"/>'
+            '<stop offset=".6" stop-color="#D8456A"/><stop offset="1" stop-color="#FFB05A"/></linearGradient></defs>'
+            f'<svg x="0" y="10" width="200" height="200" viewBox="{vb.group(1) if vb else "0 0 512 512"}">{inner}</svg>'
+            '<text x="232" y="148" font-family="Inter,Segoe UI,Helvetica,Arial,sans-serif" font-size="118" '
+            'font-weight="800" letter-spacing="-3" fill="url(#dgw)">Digonto Search</text></svg>')
+
+
+CSS = """
+:root,:root.theme-auto,:root.theme-dark,:root.theme-black{--color-btn-background:#D8456A;--color-search-background-hover:#D8456A;
+ --color-categories-item-selected-font:#D8456A;--color-categories-item-border-selected:#D8456A;--color-result-vim-arrow:#D8456A}
+:root{--color-url-font:#7B2A74;--color-result-link-font:#7B2A74;--color-result-link-font-highlight:#7B2A74;--color-result-link-visited-font:#9d3a7a}
+:root.theme-dark,:root.theme-black{--color-url-font:#f08aa8;--color-result-link-font:#f5a3bf;--color-result-link-font-highlight:#f5a3bf;
+ --color-result-link-visited-font:#c79be0}
+@media (prefers-color-scheme:dark){:root.theme-auto{--color-url-font:#f08aa8;--color-result-link-font:#f5a3bf;
+ --color-result-link-font-highlight:#f5a3bf;--color-result-link-visited-font:#c79be0}}
+.index .title{background-image:url(/digonto/wordmark.svg)!important;min-height:5rem!important}
+#search_logo img{width:2.6rem;height:2.6rem;display:block}
+footer p{font-size:13px;opacity:.85}
+"""
+FOOTER = ('<footer><p>Digonto Search · private, on this PC only · '
+          '<a href="https://github.com/digontodev/digonto-search">Source</a> · built on '
+          '<a href="https://github.com/searxng/searxng">SearXNG</a> (AGPL)</p></footer>')
+IMG = "/static/themes/simple/img/"
+STARTING = ("<!doctype html><meta charset=utf-8><title>Digonto Search</title><meta http-equiv=refresh content=2>"
+            "<body style='font-family:sans-serif;background:#1D1548;color:#fff;display:grid;place-items:center;"
+            "height:100vh;margin:0'><p>Digonto Search is starting…</p>")
+
+
+def brand_html(t):
+    t = t.replace("</head>", '<link rel="stylesheet" href="/digonto/search.css"></head>', 1)
+    t = re.sub(r'(<a id="search_logo"[^>]*>).*?(</a>)',
+               r'\1<span hidden>Digonto Search</span><img src="/digonto/mark.svg" alt="Digonto Search">\2',
+               t, count=1, flags=re.S)
+    t = re.sub(r"<footer>.*?</footer>", FOOTER, t, count=1, flags=re.S)
+    t = t.replace("<h1>SearXNG</h1>", "<h1>Digonto Search</h1>").replace('alt="SearXNG"', 'alt="Digonto Search"')
+    return t.replace("<title>SearXNG</title>", "<title>Digonto Search</title>")
+
+
+# --------------------------------------------------------------------------------------- the backend --
+def _up():
+    try:
+        with socket.create_connection(BACK, timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def backend():
+    """SearXNG running and answering (started on the first request)"""
+    global _backend
+    with _lock:
+        if _backend is not None and _backend.poll() is None and _up():
+            return True
+        if _backend is None or _backend.poll() is not None:
+            env = dict(os.environ, SEARXNG_SETTINGS_PATH=SETTINGS, SEARXNG_PORT=str(BACK[1]),
+                       SEARXNG_BIND_ADDRESS=BACK[0])
+            log("starting SearXNG")
+            _backend = subprocess.Popen([VENV_PY, "-m", "searx.webapp"], env=env, cwd="/",
+                                        stdout=sys.stdout, stderr=sys.stderr)
+        for _ in range(150):                       # up to 30 s on a slow PC
+            if _backend.poll() is not None:
+                log(f"SearXNG stopped (exit {_backend.returncode})")
+                return False
+            if _up():
+                return True
+            time.sleep(0.2)
+    return False
+
+
+def idle_watch(server):
+    while True:
+        time.sleep(15)
+        if _busy == 0 and time.monotonic() - _last > IDLE:
+            log("idle - stopping until the next search")
+            stop()
+            server.shutdown()
+            return
+
+
+def stop(*_):
+    if _backend is not None and _backend.poll() is None:
+        _backend.terminate()
+        try:
+            _backend.wait(5)
+        except subprocess.TimeoutExpired:
+            _backend.kill()
+
+
+class Front(BaseHTTPRequestHandler):
+    server_version = "DigontoSearch/1"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def own(self, data, ctype, status=200, cache=True):
+        b = data.encode() if isinstance(data, str) else data
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(b)))
+        if cache:
+            self.send_header("Cache-Control", "public, max-age=86400")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(b)
+
+    def fwd(self):
+        global _last, _busy
+        path = self.path.split("?", 1)[0]
+        if path == "/digonto/search.css":
+            return self.own(CSS, "text/css; charset=utf-8")
+        if path in ("/digonto/wordmark.svg", IMG + "searxng.png", IMG + "searxng.svg"):
+            return self.own(wordmark(), "image/svg+xml")
+        if path in ("/digonto/mark.svg", IMG + "favicon.svg", IMG + "favicon.png", "/favicon.ico"):
+            return self.own(MARK, "image/svg+xml")
+        if path == "/digonto/status":
+            return self.own('{"running": %s}' % ("true" if _up() else "false"), "application/json", cache=False)
+        _busy += 1
+        _last = time.monotonic()
+        try:
+            if not backend():
+                return self.own(STARTING, "text/html; charset=utf-8", 503, cache=False)
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if n else None
+            h = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+            h["Host"] = self.headers.get("Host", "127.0.0.1:8888")
+            h["X-Forwarded-For"] = h["X-Real-IP"] = "127.0.0.1"
+            h["Accept-Encoding"] = "identity"          # plain text, so the page can get our look
+            try:
+                c = http.client.HTTPConnection(*BACK, timeout=60)
+                c.request(self.command, self.path, body, h)
+                r = c.getresponse()
+                data = r.read()
+            except OSError:
+                return self.own(STARTING, "text/html; charset=utf-8", 503, cache=False)
+            if "text/html" in (r.getheader("Content-Type") or ""):
+                data = brand_html(data.decode("utf-8", "replace")).encode()
+            self.send_response(r.status)
+            for k, v in r.getheaders():
+                if k.lower() not in HOP and k.lower() != "content-length":
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+        finally:
+            _busy -= 1
+            _last = time.monotonic()
+
+    do_GET = do_POST = do_HEAD = fwd
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *_: (stop(), os._exit(0)))
+    if os.environ.get("LISTEN_FDS") == "1":           # started by digonto-search.socket
+        srv = ThreadingHTTPServer(("127.0.0.1", 8888), Front, bind_and_activate=False)
+        srv.socket.close()
+        srv.socket = socket.socket(fileno=3)
+    else:                                              # by hand: digonto-search-front
+        srv = ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("DIGONTO_SEARCH_PORT", "8888"))), Front)
+    srv.daemon_threads = True
+    threading.Thread(target=idle_watch, args=(srv,), daemon=True).start()
+    try:
+        srv.serve_forever()
+    finally:
+        stop()
+
+
+if __name__ == "__main__":
+    main()

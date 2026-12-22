@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+  rm -rf /etc/digonto-search /var/cache/digonto-search
+  rm -f /etc/systemd/system/sockets.target.wants/digonto-search.socket
+fi
+[ -d /run/systemd/system ] && systemctl daemon-reload >/dev/null 2>&1 || true
+exit 0

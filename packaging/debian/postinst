@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  mkdir -p /etc/digonto-search
+  if [ ! -f /etc/digonto-search/settings.yml ]; then
+    sed "s/__SECRET__/$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')/" \
+        /opt/digonto-search/share/settings-local.yml > /etc/digonto-search/settings.yml
+    chmod 644 /etc/digonto-search/settings.yml
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    # stop a running one so the new version is used at the next search
+    systemctl stop digonto-search.service >/dev/null 2>&1 || true
+    # on by default; switched off in Settings -> Privacy stays off after updates
+    if [ ! -e /etc/digonto-search/off ]; then
+      systemctl enable --now digonto-search.socket >/dev/null 2>&1 || true
+    fi
+  elif [ ! -e /etc/digonto-search/off ]; then
+    # inside the ISO build (no systemd running): just switch it on for the first start
+    mkdir -p /etc/systemd/system/sockets.target.wants
+    ln -sf /usr/lib/systemd/system/digonto-search.socket /etc/systemd/system/sockets.target.wants/digonto-search.socket
+  fi
+  command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
+fi
+exit 0

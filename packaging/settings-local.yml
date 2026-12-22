@@ -1,0 +1,22 @@
+# Digonto Search on this PC - SearXNG settings (https://docs.searxng.org/admin/settings/)
+# Made at install time with its own secret. Your changes stay when the package is updated.
+use_default_settings: true
+general:
+  instance_name: "Digonto Search"
+  enable_metrics: false
+server:
+  bind_address: "127.0.0.1"   # only this PC; the front door on :8888 talks to it
+  port: 8889
+  secret_key: "__SECRET__"
+  limiter: false
+  public_instance: false
+  image_proxy: true           # pictures come through this PC, sites don't see where you clicked from
+  method: "GET"
+search:
+  safe_search: 0
+  autocomplete: "duckduckgo"
+  formats: [html, json]       # json: Digonto AI and the Digonto Browser read it
+ui:
+  default_theme: simple
+  theme_args:
+    simple_style: auto        # follows light / dark mode

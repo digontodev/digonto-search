@@ -1,0 +1,10 @@
+[Unit]
+Description=Digonto Search (private search on this PC) - starts at the first search
+Documentation=https://github.com/digontodev/digonto-search
+
+[Socket]
+ListenStream=127.0.0.1:8888
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target
